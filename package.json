@@ -1,0 +1,8 @@
+{
+  "name": "asisten-tugas-tp",
+  "version": "1.0.0",
+  "description": "Agen AI untuk menyusun draf tugas kuliah mahasiswa Teknologi Pendidikan UNJ",
+  "private": true,
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
