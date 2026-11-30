@@ -26,6 +26,17 @@ Proyek ini sudah disiapkan untuk Render melalui [render.yaml](./render.yaml).
 
 Render akan memberikan domain gratis seperti `https://asisten-tugas-tp.onrender.com`. Domain tersebut dapat dibuka langsung di browser. Pada paket gratis, layanan dapat tidur setelah tidak digunakan dan perlu beberapa detik untuk aktif kembali.
 
+## Deployment gratis dengan Vercel
+
+Vercel Hobby juga dapat menjalankan aplikasi ini melalui endpoint serverless di folder `api/`.
+
+1. Buka https://vercel.com/new dan masuk dengan GitHub.
+2. Import repository `yurolabs-lgtm/asisten-tugas-tp`.
+3. Klik **Deploy** tanpa mengubah build command.
+4. Di **Settings > Environment Variables**, isi `ANTHROPIC_API_KEY` dan `ACCESS_CODE`.
+
+Vercel akan memberikan domain gratis seperti `https://asisten-tugas-tp.vercel.app`.
+
 Tidak ada paket yang perlu dipasang. Halaman memuat pustaka JSZip dari internet untuk membuat file .docx, jadi komputer perlu terhubung ke internet.
 
 ## Memakai dari HP atau dipasang untuk teman
