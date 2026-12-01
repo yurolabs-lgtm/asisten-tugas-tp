@@ -16,7 +16,10 @@ const PORT = Number(process.env.PORT) || 3000;
 // Lokal tetap aman di localhost; Render/hosting mengisi HOST=0.0.0.0 lewat render.yaml.
 const HOST = process.env.HOST || '127.0.0.1';
 const KEY = process.env.ANTHROPIC_API_KEY || '';
-const MODEL = process.env.MODEL || 'claude-sonnet-5-5';
+const AUTH_HEADERS = KEY.startsWith('sk-ant-usr-')
+  ? { Authorization: `Bearer ${KEY}` }
+  : { 'x-api-key': KEY };
+const MODEL = process.env.MODEL || 'claude-sonnet-5';
 const BASE = (process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/$/, '');
 const MAX_TOKENS = Number(process.env.MAX_TOKENS) || 12000;
 const ACCESS_CODE = process.env.ACCESS_CODE || '';
@@ -65,7 +68,7 @@ async function generate(req, res) {
     up = await fetch(BASE + '/v1/messages', {
       method: 'POST',
       signal: ctl.signal,
-      headers: { 'content-type': 'application/json', 'x-api-key': KEY, 'anthropic-version': '2023-06-01' },
+      headers: { 'content-type': 'application/json', ...AUTH_HEADERS, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({ model: MODEL, max_tokens: MAX_TOKENS, stream: true, messages: [{ role: 'user', content: prompt }] })
     });
   } catch (e) {
@@ -75,7 +78,7 @@ async function generate(req, res) {
   if (!up.ok) {
     let msg = 'API Claude menolak permintaan (' + up.status + ').';
     try { const j = await up.json(); if (j && j.error && j.error.message) msg += ' ' + j.error.message; } catch (e) {}
-    const code = up.status === 429 ? 429 : up.status === 401 || up.status === 403 ? 500 : 502;
+    const code = up.status === 401 ? 401 : up.status === 429 ? 429 : up.status === 403 ? 403 : 502;
     return json(res, code, { config: up.status === 401 || up.status === 403, error: msg });
   }
 
