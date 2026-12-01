@@ -15,7 +15,7 @@ try {
 const PORT = Number(process.env.PORT) || 3000;
 // Lokal tetap aman di localhost; Render/hosting mengisi HOST=0.0.0.0 lewat render.yaml.
 const HOST = process.env.HOST || '127.0.0.1';
-const KEY = process.env.ANTHROPIC_API_KEY || '';
+const KEY = (process.env.ANTHROPIC_API_KEY || '').trim();
 const AUTH_HEADERS = KEY.startsWith('sk-ant-usr-')
   ? { Authorization: `Bearer ${KEY}` }
   : { 'x-api-key': KEY };
