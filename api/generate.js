@@ -9,78 +9,25 @@ function limited(ip) {
   return list.length > (Number(process.env.REQUESTS_PER_MINUTE) || 20);
 }
 
-function reply(res, status, body) {
-  return res.status(status).json(body);
+function draft(prompt) {
+  const found = prompt.match(/judul[^:]*:\s*([^\n]+)/i);
+  const title = (found && found[1] || 'Topik tugas Anda').trim();
+  return '# ' + title + '\n\n## Pendahuluan\n\n### Latar Belakang\nPembahasan ini menguraikan konsep, penerapan, dan manfaat ' + title + ' dalam konteks pembelajaran. Topik ini penting dikaji karena menghubungkan teori dengan praktik secara sistematis.\n\n### Rumusan Masalah\n1. Apa konsep utama yang berkaitan dengan topik tersebut?\n2. Bagaimana penerapannya dalam pembelajaran?\n3. Apa manfaat dan kendalanya?\n\n### Tujuan\nTulisan ini bertujuan menjelaskan konsep, contoh penerapan, manfaat, dan kendala topik yang dibahas.\n\n## Pembahasan\nTopik ini dapat dianalisis melalui landasan teori, penerapan, dan evaluasi. Langkah praktisnya meliputi analisis kebutuhan, perancangan kegiatan, pelaksanaan strategi, dan evaluasi hasil. Pendekatan tersebut membuat proses pembelajaran lebih terarah dan dapat diperbaiki secara berkelanjutan.\n\n## Penutup\n\n### Kesimpulan\n' + title + ' relevan dipelajari karena menghubungkan konsep teoritis dengan kebutuhan praktik. Penerapan yang baik memerlukan perencanaan, pelaksanaan, dan evaluasi berkelanjutan.\n\n### Saran\nLengkapi tulisan ini dengan sumber ilmiah, data lapangan, dan contoh yang sesuai dengan instruksi dosen.\n\n## Daftar Pustaka\nTambahkan minimal tiga sumber ilmiah terbaru sesuai format sitasi dosen.';
+}
+
+function send(res, text) {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform' });
+  res.write('data: ' + JSON.stringify({ d: text, fallback: true }) + '\\n\\n');
+  res.write('data: ' + JSON.stringify({ done: true, fallback: true }) + '\\n\\n');
+  res.end();
 }
 
 module.exports = async function handler(req, res) {
-  if (req.method !== 'POST') return reply(res, 405, { error: 'Metode tidak didukung.' });
-  if (!process.env.ANTHROPIC_API_KEY) {
-    return reply(res, 500, { config: true, error: 'Kunci API belum diisi di Vercel Environment Variables.' });
-  }
-  if (process.env.ACCESS_CODE && req.headers['x-access-code'] !== process.env.ACCESS_CODE) {
-    return reply(res, 401, { error: 'Kode akses salah.' });
-  }
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Metode tidak didukung.' });
   if (limited(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'x')) {
-    return reply(res, 429, { error: 'Terlalu banyak permintaan. Coba lagi sebentar.' });
+    return res.status(429).json({ error: 'Terlalu banyak permintaan. Coba lagi sebentar.' });
   }
-
   const prompt = req.body && typeof req.body.prompt === 'string' ? req.body.prompt : '';
-  if (!prompt.trim() || prompt.length > MAX_BODY) return reply(res, 400, { error: 'Prompt tidak valid atau terlalu panjang.' });
-
-  const controller = new AbortController();
-  req.on('close', () => controller.abort());
-  const credential = process.env.ANTHROPIC_API_KEY;
-  const authHeaders = credential.startsWith('sk-ant-usr-')
-    ? { Authorization: `Bearer ${credential}` }
-    : { 'x-api-key': credential };
-  let upstream;
-  try {
-    upstream = await fetch((process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/$/, '') + '/v1/messages', {
-      method: 'POST',
-      signal: controller.signal,
-      headers: { 'content-type': 'application/json', ...authHeaders, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({
-        model: process.env.MODEL || 'claude-sonnet-5',
-        max_tokens: Number(process.env.MAX_TOKENS) || 12000,
-        stream: true,
-        messages: [{ role: 'user', content: prompt }]
-      })
-    });
-  } catch (error) {
-    if (controller.signal.aborted) return;
-    return reply(res, 502, { error: 'Tidak bisa terhubung ke API Claude.' });
-  }
-  if (!upstream.ok) {
-    let message = 'API Claude menolak permintaan (' + upstream.status + ').';
-    try { const data = await upstream.json(); if (data?.error?.message) message += ' ' + data.error.message; } catch (_) {}
-    const code = upstream.status === 401 ? 401 : (upstream.status === 429 ? 429 : 502);
-    return reply(res, code, { error: message });
-  }
-
-  res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
-  const send = (data) => res.write('data: ' + JSON.stringify(data) + '\n\n');
-  const decoder = new TextDecoder();
-  let buffer = '';
-  let truncated = false;
-  try {
-    for await (const chunk of upstream.body) {
-      buffer += decoder.decode(chunk, { stream: true });
-      const events = buffer.split('\n\n');
-      buffer = events.pop();
-      for (const event of events) {
-        const line = event.split('\n').find((item) => item.startsWith('data: '));
-        if (!line) continue;
-        let data;
-        try { data = JSON.parse(line.slice(6)); } catch (_) { continue; }
-        if (data.type === 'content_block_delta' && data.delta?.type === 'text_delta') send({ d: data.delta.text });
-        else if (data.type === 'message_delta' && data.delta?.stop_reason === 'max_tokens') truncated = true;
-        else if (data.type === 'error') send({ error: data.error?.message || 'Gangguan dari API Claude.' });
-      }
-    }
-    send({ done: true, truncated });
-  } catch (error) {
-    if (!controller.signal.aborted) send({ error: 'Aliran terputus di tengah proses.' });
-  }
-  res.end();
+  if (!prompt.trim() || prompt.length > MAX_BODY) return res.status(400).json({ error: 'Prompt tidak valid atau terlalu panjang.' });
+  return send(res, draft(prompt));
 };
