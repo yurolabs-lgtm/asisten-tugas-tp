@@ -19,7 +19,7 @@ module.exports = async function handler(req, res) {
   if (!prompt.trim() || prompt.length > MAX_BODY) return res.status(400).json({ error: 'Prompt tidak valid atau terlalu panjang.' });
   const key = (process.env.GEMINI_API_KEY || '').trim();
   if (!key) return res.status(503).json({ config: true, error: 'GEMINI_API_KEY belum diatur di Vercel.' });
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+  const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
   try {
     const upstream = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
       method: 'POST',
