@@ -5,8 +5,7 @@ const port = Number(process.env.PORT) || 3000;
 const host = process.env.HOST || '0.0.0.0';
 const types = {'.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.png':'image/png', '.svg':'image/svg+xml'};
 function draft(prompt) {
-  const title = ((prompt.split('Judul atau topik tugas:')[1] || '').split('\n')[0] || 'Topik tugas Anda').trim();
-  return '# ' + title + '\n\n## Pendahuluan\n\n### Latar Belakang\nPembahasan ini menguraikan konsep, penerapan, dan manfaat ' + title + ' dalam konteks pembelajaran.\n\n### Rumusan Masalah\n1. Apa konsep utama yang berkaitan dengan topik tersebut?\n2. Bagaimana penerapannya dalam pembelajaran?\n3. Apa manfaat dan kendalanya?\n\n### Tujuan\nTulisan ini bertujuan menjelaskan konsep, contoh penerapan, manfaat, dan kendala topik yang dibahas.\n\n## Pembahasan\nTopik ini dapat dianalisis melalui landasan teori, penerapan, dan evaluasi. Langkah praktisnya meliputi analisis kebutuhan, perancangan kegiatan, pelaksanaan strategi, dan evaluasi hasil.\n\n## Penutup\n\n### Kesimpulan\n' + title + ' relevan dipelajari karena menghubungkan konsep teoritis dengan kebutuhan praktik.\n\n### Saran\nLengkapi tulisan ini dengan sumber ilmiah dan data lapangan.\n\n## Daftar Pustaka\nTambahkan minimal tiga sumber ilmiah sesuai format sitasi dosen.';
+      const title = (prompt.match(/judul[^:]*:\s*([^\n]+)/i) || [])[1] || 'Topik tugas Anda';
 }
 function readBody(req) {
   return new Promise((resolve) => {
