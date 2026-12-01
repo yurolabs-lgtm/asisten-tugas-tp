@@ -29,8 +29,8 @@ http.createServer(async (req, res) => {
       return res.end(JSON.stringify({error:'Prompt kosong.'}));
     }
     res.writeHead(200, {'Content-Type':'text/event-stream; charset=utf-8', 'Cache-Control':'no-cache'});
-    res.write('data: ' + JSON.stringify({d:draft(prompt), fallback:true}) + '\\n\\n');
-    res.write('data: ' + JSON.stringify({done:true, fallback:true}) + '\\n\\n');
+        res.write('data: ' + JSON.stringify({d:draft(prompt), fallback:true}) + String.fromCharCode(10,10));
+        res.write('data: ' + JSON.stringify({done:true, fallback:true}) + String.fromCharCode(10,10));
     return res.end();
   }
   if (req.method !== 'GET') {
