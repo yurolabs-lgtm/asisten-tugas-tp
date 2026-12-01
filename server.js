@@ -1,54 +1,15 @@
-const http = require('http');
-const fs = require('fs');
-const path = require('path');
-const port = Number(process.env.PORT) || 3000;
-const host = process.env.HOST || '0.0.0.0';
-const types = {'.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.png':'image/png', '.svg':'image/svg+xml'};
-function draft(prompt) {
-        const title = ((prompt.match(/(?:^|\n)Judul atau topik:\s*([^\n]+)/i) || [])[1] || 'Topik tugas Anda').trim();
-  return '# ' + title + '\n\n## Pendahuluan\n\nPembahasan mengenai ' + title + ' dalam konteks pembelajaran.\n\n## Pembahasan\n\nTopik ini dapat dianalisis melalui landasan teori, penerapan, dan evaluasi.\n\n## Penutup\n\nKesimpulan dan saran perlu dilengkapi dengan sumber ilmiah yang relevan.\n\n## Daftar Pustaka\nTambahkan sumber ilmiah sesuai format sitasi dosen.'
-}
-function readBody(req) {
-  return new Promise((resolve) => {
-    const chunks = [];
-    req.on('data', (chunk) => chunks.push(chunk));
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-  });
-}
-http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost');
-  if (req.method === 'GET' && url.pathname === '/api/info') {
-    res.writeHead(200, {'Content-Type':'application/json'});
-    return res.end(JSON.stringify({ready:true, fallback:true}));
-  }
-  if (req.method === 'POST' && url.pathname === '/api/generate') {
-    let prompt = '';
-    try { prompt = JSON.parse(await readBody(req)).prompt || ''; } catch (e) {}
-    if (!prompt.trim()) {
-      res.writeHead(400, {'Content-Type':'application/json'});
-      return res.end(JSON.stringify({error:'Prompt kosong.'}));
-    }
-    res.writeHead(200, {'Content-Type':'text/event-stream; charset=utf-8', 'Cache-Control':'no-cache'});
-        res.write('data: ' + JSON.stringify({d:draft(prompt), fallback:true}) + String.fromCharCode(10,10));
-        res.write('data: ' + JSON.stringify({done:true, fallback:true}) + String.fromCharCode(10,10));
-    return res.end();
-  }
-  if (req.method !== 'GET') {
-    res.writeHead(405, {'Content-Type':'application/json'});
-    return res.end(JSON.stringify({error:'Metode tidak didukung.'}));
-  }
-  const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-  const file = path.join(__dirname, 'public', name);
-  if (!file.startsWith(path.join(__dirname, 'public') + path.sep)) {
-    res.writeHead(403);
-    return res.end('Dilarang.');
-  }
-  fs.readFile(file, (error, data) => {
-    if (error) {
-      res.writeHead(404);
-      return res.end('Tidak ditemukan.');
-    }
-    res.writeHead(200, {'Content-Type':types[path.extname(file)] || 'application/octet-stream'});
-    res.end(data);
-  });
-}).listen(port, host);
+const http=require('http');
+const fs=require('fs');
+const path=require('path');
+const port=Number(process.env.PORT)||3000;
+const host=process.env.HOST||'0.0.0.0';
+const GEMINI_API_KEY=process.env.GEMINI_API_KEY||'';
+const GEMINI_MODEL=process.env.GEMINI_MODEL||'gemini-2.5-flash';
+const NL=String.fromCharCode(10);
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml'};
+function titleFrom(p){const x=(p.split('Judul atau topik:')[1]||'').split(NL)[0].trim();return x||'Topik tugas Anda';}
+function fallbackText(p){const t=titleFrom(p);const n=NL+NL;return '# '+t+n+'## Pendahuluan'+n+'Pembahasan mengenai '+t+' dalam konteks pembelajaran.'+n+'## Pembahasan'+n+'Topik ini dapat dianalisis melalui landasan teori, penerapan, dan evaluasi.'+n+'## Penutup'+n+'Kesimpulan dan saran perlu dilengkapi dengan sumber ilmiah yang relevan.'+n+'## Daftar Pustaka'+n+'Tambahkan sumber ilmiah sesuai format sitasi dosen.';}
+function readBody(req){return new Promise((resolve,reject)=>{const c=[];req.on('data',x=>c.push(x));req.on('end',()=>resolve(Buffer.concat(c).toString('utf8')));req.on('error',reject);});}
+async function generateText(prompt){if(!GEMINI_API_KEY)return {text:fallbackText(prompt),fallback:true};const u='https://generativelanguage.googleapis.com/v1beta/models/'+GEMINI_MODEL+':generateContent';const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':GEMINI_API_KEY},body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{temperature:.7,maxOutputTokens:8192}})});const d=await r.json();if(!r.ok)throw new Error(d.error&&d.error.message||'Gemini gagal memproses permintaan.');const parts=(((d.candidates||[])[0]||{}).content||{}).parts||[];const text=parts.map(x=>x.text||'').join('');if(!text.trim())throw new Error('Gemini mengembalikan jawaban kosong.');return {text,fallback:false};}
+function json(res,status,v){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(v));}
+http.createServer(async(req,res)=>{const u=new URL(req.url,'http://localhost');if(req.method==='GET'&&u.pathname==='/api/info')return json(res,200,{ready:true,gemini:!!GEMINI_API_KEY,fallback:!GEMINI_API_KEY,model:GEMINI_MODEL});if(req.method==='POST'&&u.pathname==='/api/generate'){let p='';try{p=JSON.parse(await readBody(req)).prompt||'';}catch(e){return json(res,400,{error:'Permintaan tidak valid.'});}if(!p.trim())return json(res,400,{error:'Prompt kosong.'});try{const x=await generateText(p);res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache'});res.write('data: '+JSON.stringify({d:x.text,fallback:x.fallback})+NL+NL);res.write('data: '+JSON.stringify({done:true,fallback:x.fallback})+NL+NL);return res.end();}catch(e){return json(res,502,{error:e.message||'Gemini gagal memproses permintaan.'});}}if(req.method!=='GET')return json(res,405,{error:'Metode tidak didukung.'});const name=u.pathname==='/'?'index.html':u.pathname.slice(1);const file=path.join(__dirname,'public',name);if(!file.startsWith(path.join(__dirname,'public')+path.sep))return res.end('Dilarang.');fs.readFile(file,(err,data)=>{if(err){res.writeHead(404);return res.end('Tidak ditemukan.');}res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream'});res.end(data);});}).listen(port,host);
