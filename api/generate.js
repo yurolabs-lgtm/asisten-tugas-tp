@@ -30,14 +30,18 @@ module.exports = async function handler(req, res) {
 
   const controller = new AbortController();
   req.on('close', () => controller.abort());
+  const credential = process.env.ANTHROPIC_API_KEY;
+  const authHeaders = credential.startsWith('sk-ant-usr-')
+    ? { Authorization: `Bearer ${credential}` }
+    : { 'x-api-key': credential };
   let upstream;
   try {
     upstream = await fetch((process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/$/, '') + '/v1/messages', {
       method: 'POST',
       signal: controller.signal,
-      headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+      headers: { 'content-type': 'application/json', ...authHeaders, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({
-        model: process.env.MODEL || 'claude-sonnet-5-5',
+        model: process.env.MODEL || 'claude-sonnet-5',
         max_tokens: Number(process.env.MAX_TOKENS) || 12000,
         stream: true,
         messages: [{ role: 'user', content: prompt }]
@@ -50,7 +54,8 @@ module.exports = async function handler(req, res) {
   if (!upstream.ok) {
     let message = 'API Claude menolak permintaan (' + upstream.status + ').';
     try { const data = await upstream.json(); if (data?.error?.message) message += ' ' + data.error.message; } catch (_) {}
-    return reply(res, upstream.status === 429 ? 429 : 502, { error: message });
+    const code = upstream.status === 401 ? 401 : (upstream.status === 429 ? 429 : 502);
+    return reply(res, code, { error: message });
   }
 
   res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
