@@ -6,6 +6,7 @@ const host = process.env.HOST || '0.0.0.0';
 const types = {'.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.png':'image/png', '.svg':'image/svg+xml'};
 function draft(prompt) {
       const title = (prompt.match(/judul[^:]*:\s*([^\n]+)/i) || [])[1] || 'Topik tugas Anda';
+  return '# ' + title + '\n\n## Pendahuluan\n\nPembahasan mengenai ' + title + ' dalam konteks pembelajaran.\n\n## Pembahasan\n\nTopik ini dapat dianalisis melalui landasan teori, penerapan, dan evaluasi.\n\n## Penutup\n\nKesimpulan dan saran perlu dilengkapi dengan sumber ilmiah yang relevan.\n\n## Daftar Pustaka\nTambahkan sumber ilmiah sesuai format sitasi dosen.'
 }
 function readBody(req) {
   return new Promise((resolve) => {
