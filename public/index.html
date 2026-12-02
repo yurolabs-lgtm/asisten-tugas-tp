@@ -7,7 +7,7 @@
 <title>Asisten Tugas TP</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=Tinos:ital,wght@0,400;0,700;1,400&display=swap">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script><script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <style>
 /* Layout: formulir berkartu di kiri, pratinjau dokumen (sampul + isi) menempel di kanan; satu kolom di ponsel. */
 :root{
@@ -170,8 +170,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
         <p class="hint">Makin lengkap, makin sesuai draf dengan tugas Anda. Tempel instruksi dari dosen apa adanya.</p>
         <div class="f"><label for="instruksi">Instruksi atau rubrik dari dosen</label>
           <textarea id="instruksi" rows="4" placeholder="Tempel soal tugas, ketentuan format, bobot penilaian, atau bagian yang wajib ada"></textarea></div>
-        <div class="f"><label for="materi">Materi, data, atau sumber yang Anda miliki</label>
-          <textarea id="materi" rows="4" placeholder="Ringkasan bacaan, hasil observasi, catatan kuliah, atau daftar referensi yang sudah Anda kumpulkan"></textarea></div>
+        <div class="f" data-file-import="materi-v1"><label for="materi">Materi, data, atau sumber yang Anda miliki</label><textarea id="materi" rows="4" placeholder="Ringkasan bacaan, hasil observasi, catatan kuliah, atau daftar referensi yang sudah Anda kumpulkan"></textarea><div class="actions"><button type="button" class="btn" id="materiBtn">Tambah file materi</button><button type="button" class="btn" id="materiClear" hidden>Hapus file</button></div><input type="file" id="materiFiles" multiple accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv,.md,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain,text/csv,text/markdown" hidden><p class="note">PDF, DOCX, PPTX, XLSX/XLS, TXT, CSV, dan Markdown dapat dibaca otomatis. Format lama DOC/PPT sebaiknya dikonversi ke DOCX/PPTX.</p><p class="note" id="materiList" aria-live="polite"></p></div>
         <div class="f"><label for="catatan">Catatan lain</label>
           <textarea id="catatan" rows="2" placeholder="Contoh: sertakan studi kasus sekolah di Jakarta, hindari bullet berlebihan"></textarea></div>
         <div class="f"><span class="lbl">Sertakan</span>
@@ -240,7 +239,101 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
   var IDS = ['nama','nim','prodi','angkatan','fakultas','univ','matkul','dosen','jenis','panjang','topik','sitasi','bahasa','nada','tanggal','instruksi','materi','catatan'];
   var S = { logo:null, logoW:1, logoH:1, sample:null, downloads:null, draft:'', outline:'', truncated:false, running:false, ctl:null };
 
-  // Tema tersimpan di browser, tetapi tetap menghormati preferensi sistem saat belum dipilih.
+  
+  var MATERIAL_LIMIT = 120000;
+  var MATERIAL_FILE_LIMIT = 8 * 1024 * 1024;
+  var materialNames = [];
+  function materialStatus(text, isError) {
+    var el = $('materiList');
+    if (!el) return;
+    el.textContent = text || '';
+    el.style.color = isError ? 'var(--danger)' : '';
+  }
+  function materialAppend(name, text) {
+    text = String(text || '').replace(/\u0000/g, '').trim();
+    if (!text) throw new Error('tidak ada teks yang bisa dibaca');
+    var current = $('materi').value || '';
+    var remaining = MATERIAL_LIMIT - current.length;
+    if (remaining <= 0) return false;
+    var addition = '\n\n===== ' + name + ' =====\n' + text.slice(0, remaining);
+    $('materi').value = current + addition;
+    return text.length <= remaining;
+  }
+  async function readPdfMaterial(file) {
+    if (!window.pdfjsLib) throw new Error('pembaca PDF belum siap');
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    var pdf = await window.pdfjsLib.getDocument({data: new Uint8Array(await file.arrayBuffer())}).promise;
+    var pages = [];
+    for (var i = 1; i <= pdf.numPages; i++) {
+      var page = await pdf.getPage(i);
+      var content = await page.getTextContent();
+      pages.push('Halaman ' + i + '\n' + content.items.map(function(item){ return item.str || ''; }).join(' '));
+    }
+    return pages.join('\n\n');
+  }
+  async function readDocxMaterial(file) {
+    if (!window.mammoth) throw new Error('pembaca Word belum siap');
+    return (await window.mammoth.extractRawText({arrayBuffer: await file.arrayBuffer()})).value;
+  }
+  async function readSheetMaterial(file) {
+    if (!window.XLSX) throw new Error('pembaca Excel belum siap');
+    var book = window.XLSX.read(await file.arrayBuffer(), {type:'array'});
+    return book.SheetNames.map(function(name) {
+      return 'Sheet: ' + name + '\n' + window.XLSX.utils.sheet_to_csv(book.Sheets[name]);
+    }).join('\n\n');
+  }
+  async function readPptxMaterial(file) {
+    if (!window.JSZip) throw new Error('pembaca PowerPoint belum siap');
+    var zip = await window.JSZip.loadAsync(await file.arrayBuffer());
+    var names = Object.keys(zip.files).filter(function(name){ return /^ppt\/slides\/slide\d+\.xml$/i.test(name); }).sort(function(a,b){ return parseInt(a.match(/\d+/)[0],10) - parseInt(b.match(/\d+/)[0],10); });
+    var slides = [];
+    for (var i = 0; i < names.length; i++) {
+      var xml = await zip.file(names[i]).async('text');
+      var doc = new DOMParser().parseFromString(xml, 'application/xml');
+      var nodes = doc.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/main', 't');
+      var words = [];
+      for (var j = 0; j < nodes.length; j++) words.push(nodes[j].textContent || '');
+      slides.push('Slide ' + (i + 1) + '\n' + words.join(' '));
+    }
+    return slides.join('\n\n');
+  }
+  async function readMaterialFile(file) {
+    var ext = (file.name.split('.').pop() || '').toLowerCase();
+    if (file.size > MATERIAL_FILE_LIMIT) throw new Error('ukuran file lebih dari 8 MB');
+    if (ext === 'pdf') return readPdfMaterial(file);
+    if (ext === 'docx') return readDocxMaterial(file);
+    if (ext === 'xlsx' || ext === 'xls') return readSheetMaterial(file);
+    if (ext === 'pptx') return readPptxMaterial(file);
+    if (ext === 'txt' || ext === 'csv' || ext === 'md') return file.text();
+    if (ext === 'doc' || ext === 'ppt') throw new Error('format lama .doc/.ppt belum didukung; simpan sebagai .docx/.pptx');
+    throw new Error('format file belum didukung');
+  }
+  $('materiBtn').addEventListener('click', function(){ $('materiFiles').click(); });
+  $('materiClear').addEventListener('click', function(){
+    $('materi').value = '';
+    $('materiFiles').value = '';
+    materialNames = [];
+    $('materiClear').hidden = true;
+    materialStatus('');
+  });
+  $('materiFiles').addEventListener('change', async function(){
+    var files = Array.prototype.slice.call(this.files || []);
+    if (!files.length) return;
+    materialStatus('Membaca ' + files.length + ' file materi...');
+    for (var i = 0; i < files.length; i++) {
+      try {
+        var text = await readMaterialFile(files[i]);
+        var complete = materialAppend(files[i].name, text);
+        materialNames.push(files[i].name);
+        materialStatus('Terpasang: ' + materialNames.join(', ') + (complete ? '' : ' (teks dipotong sampai batas 120.000 karakter)'));
+      } catch (err) {
+        materialStatus(files[i].name + ': ' + (err.message || 'gagal dibaca'), true);
+      }
+    }
+    $('materiClear').hidden = !$('materi').value;
+    this.value = '';
+  });
+\n  // Tema tersimpan di browser, tetapi tetap menghormati preferensi sistem saat belum dipilih.
   function syncTheme(){
     var saved = null;
     try{ saved = localStorage.getItem('asistenTPTheme'); }catch(e){}
