@@ -533,11 +533,16 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
       'Struktur lazim untuk jenis ini: ' + j.struktur,
       'Instruksi atau rubrik dosen:\n' + (f.instruksi || '(tidak ada)'),
       'Materi, data, atau sumber dari mahasiswa:\n' + (f.materi || '(tidak ada)'),
+      'MATERI_ADALAH_SUMBER_UTAMA: gunakan materi mahasiswa sebagai bahan utama untuk merancang isi, contoh, argumen, data, dan struktur; jangan hanya menyebutkannya.',
       'Catatan lain:\n' + (f.catatan || '(tidak ada)')
     ].join('\n');
   }
   var ATURAN = [
     'Kamu membantu mahasiswa Teknologi Pendidikan menyusun draf tugas kuliah.',
+    'MATERI_ADALAH_SUMBER_UTAMA: baca dan gunakan seluruh materi mahasiswa sebelum merancang jawaban.',
+    'Untuk makalah, proposal, esai, laporan, resume, studi kasus, presentasi, dan jenis tugas lain, ubah materi menjadi rancangan yang sesuai tujuan dan struktur jenis tugas tersebut.',
+    '- Prioritaskan fakta, istilah, data, contoh, dan sudut pandang dari materi mahasiswa. Hubungkan antarbahan secara logis dan jelaskan bagian mana yang menjadi dasar setiap pembahasan.',
+    '- Jangan menyalin mentah secara berlebihan. Parafrasekan secara akademik, pertahankan makna, dan tandai informasi yang masih perlu dilengkapi dengan [perlu data] atau [perlu sumber].',
     'Aturan isi:',
     '- Jangan membuat data penelitian, responden, angka statistik, kutipan langsung, nomor halaman, DOI, atau URL.',
     '- Rujukan dalam teks hanya untuk sumber yang diberikan mahasiswa atau karya yang benar-benar kamu yakini ada (penulis dan tahun). Untuk klaim lain, tulis tanpa angka spesifik dan beri penanda [perlu sumber].',
@@ -548,10 +553,10 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
   ].join('\n');
 
   function outlinePrompt(f){
-    return ATURAN + '\n\nTugas kamu sekarang: buat KERANGKA saja (belum isi lengkap). Tulis judul dengan "# ", lalu tiap bagian dengan "## " diikuti 2 sampai 4 butir "- " berisi poin yang akan dibahas, dan perkiraan panjang bagian itu.\n\n' + brief(f);
+    return ATURAN + '\n\nTugas kamu sekarang: analisis materi mahasiswa terlebih dahulu, lalu buat KERANGKA saja (belum isi lengkap). Tulis judul dengan "# ", lalu tiap bagian dengan "## " diikuti 2 sampai 4 butir "- " berisi poin yang akan dibahas, dan perkiraan panjang bagian itu.\n\n' + brief(f);
   }
   function draftPrompt(f, outline){
-    return ATURAN + '\n\nTugas kamu sekarang: tulis DRAF LENGKAP mengikuti kerangka berikut, dengan panjang sesuai target.\n\nKerangka:\n' + outline + '\n\n' + brief(f);
+    return ATURAN + '\n\nTugas kamu sekarang: tulis DRAF LENGKAP mengikuti kerangka berikut dan jadikan materi mahasiswa sebagai dasar utama setiap bagian, dengan panjang sesuai target.\n\nKerangka:\n' + outline + '\n\n' + brief(f);
   }
 
   function validate(){
