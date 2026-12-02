@@ -333,7 +333,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
     $('materiClear').hidden = !$('materi').value;
     this.value = '';
   });
-\n  // Tema tersimpan di browser, tetapi tetap menghormati preferensi sistem saat belum dipilih.
+
+  // Tema tersimpan di browser, tetapi tetap menghormati preferensi sistem saat belum dipilih.
   function syncTheme(){
     var saved = null;
     try{ saved = localStorage.getItem('asistenTPTheme'); }catch(e){}
